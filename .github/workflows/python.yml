@@ -1,0 +1,58 @@
+name: TomTom Traffic Data Extractor
+
+on:
+  schedule:
+    # Off-peak prime/non-round minutes spaced 33 mins apart
+    - cron: '17,50 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install requests
+
+      - name: Run TomTom Extractor
+        env:
+          APIKEY1: ${{ secrets.APIKEY1 }}
+          APIKEY2: ${{ secrets.APIKEY2 }}
+          APIKEY3: ${{ secrets.APIKEY3 }}
+          APIKEY4: ${{ secrets.APIKEY4 }}
+          APIKEY5: ${{ secrets.APIKEY5 }}
+          APIKEY6: ${{ secrets.APIKEY6 }}
+          APIKEY7: ${{ secrets.APIKEY7 }}
+          APIKEY8: ${{ secrets.APIKEY8 }}
+          APIKEY9: ${{ secrets.APIKEY9 }}
+          APIKEY10: ${{ secrets.APIKEY10 }}
+          APIKEY11: ${{ secrets.APIKEY11 }}
+          APIKEY12: ${{ secrets.APIKEY12 }}
+          APIKEY13: ${{ secrets.APIKEY13 }}
+          APIKEY14: ${{ secrets.APIKEY14 }}
+          APIKEY15: ${{ secrets.APIKEY15 }}
+        run: python python.py
+
+      - name: Commit and push updated CSVs
+        run: |
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+          git add *.csv
+          if ! git diff --staged --quiet; then
+            git commit -m "Data update: Run #${{ github.run_number }}"
+            git pull --rebase origin main
+            git push origin main
+          else
+            echo "No CSV changes to commit."
+          fi
+
