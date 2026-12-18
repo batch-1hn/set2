@@ -120,3 +120,109 @@ def request_with_failover(url_builder):
 def get_flow(lat, lon):
     data = request_with_failover(
         lambda k: f"https://api.tomtom.com/traffic/services/4/flowSegmentData/absolute/10/json?point={lat},{lon}&unit=KMPH&key={k}"
+    )
+    if not data or "flowSegmentData" not in data:
+        return None, None, None, None
+    seg = data["flowSegmentData"]
+    return (
+        seg.get("currentSpeed"),
+        seg.get("freeFlowSpeed"),
+        seg.get("currentTravelTime"),
+        seg.get("freeFlowTravelTime"),
+    )
+
+
+def get_routing(lat, lon):
+    dest_lat = round(lat + 0.0045, 6)
+    dest_lon = round(lon + 0.0045, 6)
+    data = request_with_failover(
+        lambda k: f"https://api.tomtom.com/routing/1/calculateRoute/{lat},{lon}:{dest_lat},{dest_lon}/json?traffic=true&key={k}"
+    )
+    if not data or "routes" not in data or not data["routes"]:
+        return None, None
+    summary = data["routes"][0].get("summary", {})
+    return summary.get("travelTimeInSeconds"), summary.get("trafficDelayInSeconds")
+
+
+def get_incidents(lat, lon):
+    if not FETCH_INCIDENTS:
+        return "SKIPPED"
+    delta = 0.003
+    bbox = f"{lon - delta},{lat - delta},{lon + delta},{lat + delta}"
+    data = request_with_failover(
+        lambda k: f"https://api.tomtom.com/traffic/services/5/incidentDetails?bbox={bbox}&fields={{incidents{{type,properties{{iconCategory,magnitudeOfDelay}}}}}}&key={k}"
+    )
+    if not data:
+        return 0
+    return len(data.get("incidents", []))
+
+
+def main():
+    ist_now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=5, minutes=30)))
+    timestamp = ist_now.strftime("%Y-%m-%d %H:%M:%S")
+    print(f"Starting Run #{RUN_NUMBER} at {timestamp} IST | Loaded {len(API_KEYS)} keys | Incidents active: {FETCH_INCIDENTS}")
+
+    header = [
+        "Timestamp_IST",
+        "Run_Number",
+        "Sector",
+        "Location_Name",
+        "Latitude",
+        "Longitude",
+        "Current_Speed_KMPH",
+        "FreeFlow_Speed_KMPH",
+        "Flow_TravelTime_Sec",
+        "Flow_FreeFlowTime_Sec",
+        "Route_TravelTime_Sec",
+        "Route_Delay_Sec",
+        "Active_Incidents",
+        "Key_Used",
+    ]
+
+    for sector_name, locations in SECTORS.items():
+        if not locations:
+            continue
+
+        csv_filename = f"{sector_name}_TomTom_Data.csv"
+        file_exists = os.path.isfile(csv_filename)
+
+        with open(csv_filename, mode="a", newline="", encoding="utf-8") as f:
+            writer = csv.writer(f)
+            if not file_exists:
+                writer.writerow(header)
+
+            for loc in locations:
+                if current_key_idx >= len(API_KEYS):
+                    break
+
+                loc_name = loc["name"]
+                lat = loc["lat"]
+                lon = loc["lon"]
+
+                cur_spd, ff_spd, flow_tt, flow_ff_tt = get_flow(lat, lon)
+                route_tt, route_delay = get_routing(lat, lon)
+                incidents = get_incidents(lat, lon)
+
+                writer.writerow([
+                    timestamp,
+                    RUN_NUMBER,
+                    sector_name,
+                    loc_name,
+                    lat,
+                    lon,
+                    cur_spd,
+                    ff_spd,
+                    flow_tt,
+                    flow_ff_tt,
+                    route_tt,
+                    route_delay,
+                    incidents,
+                    f"APIKEY{current_key_idx + 1}",
+                ])
+                time.sleep(0.15)
+
+    print(f"Finished Run #{RUN_NUMBER}. Active key at completion: APIKEY{min(current_key_idx + 1, len(API_KEYS))}.")
+
+
+if __name__ == "__main__":
+    main()
