@@ -7,7 +7,7 @@ import requests
 # Automatically loads APIKEY1 through APIKEY15 from GitHub Secrets (skips unset keys)
 API_KEYS = [
     os.environ.get(f"APIKEY{i}", "").strip()
-    for i in range(1, 16)
+    for i in range(1, 12)
     if os.environ.get(f"APIKEY{i}", "").strip()
 ]
 
